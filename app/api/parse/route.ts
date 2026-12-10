@@ -2,7 +2,6 @@
 // The API key stays on the server (GEMINI_API_KEY) and is never sent to the client.
 import { normalizeReceipt, type RawReceipt } from "@/lib/receipt";
 
-export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const MAX_BASE64 = 6_000_000; // ~4.4 MB image, under Vercel's 4.5 MB body cap
