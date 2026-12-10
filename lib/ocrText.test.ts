@@ -44,6 +44,37 @@ describe("parseReceiptText", () => {
     expect(r.total).toBe(8758);
   });
 
+  it("handles wrapped prices, OCR noise and ignores dates/clerk numbers", () => {
+    // Real Tesseract output from a small, tilted fish & chips receipt
+    const text = `PROC ENGLISH
+FISH & crIP®
+| CASEMATES SQUARL
+GIBRALTAR
+TEL +380 20051218
+REG 29-06-2016 13:33
+CLERK 4 MCs 237313
+C1 1
+TABLE No: 10 /
+1 LRG COD & CHIPS
+£11.85
+1 REG COD & CHIPS £7.55
+1 BREAD & BUTTER £1.00
+3 SOFT DRINK £4.50
+TOIAES .. £25. O00
+(€37.50) :`;
+    const raw = parseReceiptText(text);
+    expect(raw.currency).toBe("GBP");
+    expect(raw.items!.map((i) => [i.name, i.quantity, i.lineTotal])).toEqual([
+      ["LRG COD & CHIPS", 1, 11.85],
+      ["REG COD & CHIPS", 1, 7.55],
+      ["BREAD & BUTTER", 1, 1],
+      ["SOFT DRINK", 3, 4.5],
+    ]);
+    expect(raw.total).toBe(25);
+    const r = normalizeReceipt(raw);
+    expect(r.items[2].sharedByAll).toBe(true); // bread
+  });
+
   it("handles 3-decimal currencies", () => {
     const r = normalizeReceipt({ items: [{ name: "Machboos", lineTotal: 2.75 }], currency: "KWD" });
     expect(r.items[0].lineTotal).toBe(2750);

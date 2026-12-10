@@ -91,27 +91,35 @@ export async function POST(request: Request) {
 
   let res: Response | null = null;
   let busy = false;
-  for (const model of models) {
-    const remaining = deadline - Date.now();
-    if (remaining < 5_000) break;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    try {
-      const r = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: payload,
-        signal: AbortSignal.timeout(Math.min(40_000, remaining)),
-      });
-      if (r.ok) {
-        res = r;
-        break;
+  // Two rounds: overload spikes are usually brief, so after every model says
+  // "busy" wait a moment and try once more before falling back to Tesseract.
+  rounds: for (let round = 0; round < 2; round++) {
+    if (round > 0) {
+      if (!busy || deadline - Date.now() < 15_000) break;
+      await new Promise((r) => setTimeout(r, 2_000));
+    }
+    for (const model of models) {
+      const remaining = deadline - Date.now();
+      if (remaining < 5_000) break rounds;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      try {
+        const r = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: payload,
+          signal: AbortSignal.timeout(Math.min(40_000, remaining)),
+        });
+        if (r.ok) {
+          res = r;
+          break rounds;
+        }
+        const detail = (await r.text()).slice(0, 300);
+        console.error(`Gemini ${model} -> ${r.status}`, detail);
+        if (r.status === 429 || r.status === 503) busy = true;
+        else if (r.status !== 404 && r.status !== 500) return fail("upstream_error", 502);
+      } catch (e) {
+        console.error(`Gemini ${model} -> network error`, (e as Error).message);
       }
-      const detail = (await r.text()).slice(0, 300);
-      console.error(`Gemini ${model} -> ${r.status}`, detail);
-      if (r.status === 429 || r.status === 503) busy = true;
-      else if (r.status !== 404 && r.status !== 500) return fail("upstream_error", 502);
-    } catch (e) {
-      console.error(`Gemini ${model} -> network error`, (e as Error).message);
     }
   }
   if (!res) return busy ? fail("rate_limited", 429) : fail("unreachable", 502);

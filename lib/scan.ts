@@ -3,36 +3,65 @@
 import { parseReceiptText } from "./ocrText";
 import { normalizeReceipt, type ParsedReceipt } from "./receipt";
 
-export async function compressImage(file: File, maxDim = 1600, quality = 0.82): Promise<Blob> {
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(
-    () => null,
-  );
-  let w: number, h: number, source: CanvasImageSource;
-  if (bitmap) {
-    w = bitmap.width;
-    h = bitmap.height;
-    source = bitmap;
-  } else {
-    const img = await new Promise<HTMLImageElement>((res, rej) => {
-      const i = new Image();
-      i.onload = () => res(i);
-      i.onerror = rej;
-      i.src = URL.createObjectURL(file);
-    });
-    w = img.naturalWidth;
-    h = img.naturalHeight;
-    source = img;
-  }
-  const scale = Math.min(1, maxDim / Math.max(w, h));
+async function loadImage(file: Blob): Promise<{ source: CanvasImageSource; w: number; h: number; done: () => void }> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
+  if (bitmap) return { source: bitmap, w: bitmap.width, h: bitmap.height, done: () => bitmap.close() };
+  const url = URL.createObjectURL(file);
+  const img = await new Promise<HTMLImageElement>((res, rej) => {
+    const i = new Image();
+    i.onload = () => res(i);
+    i.onerror = rej;
+    i.src = url;
+  });
+  return { source: img, w: img.naturalWidth, h: img.naturalHeight, done: () => URL.revokeObjectURL(url) };
+}
+
+function drawScaled(img: { source: CanvasImageSource; w: number; h: number }, scale: number) {
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(w * scale);
-  canvas.height = Math.round(h * scale);
-  const ctx = canvas.getContext("2d")!;
-  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-  bitmap?.close();
+  canvas.width = Math.round(img.w * scale);
+  canvas.height = Math.round(img.h * scale);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img.source, 0, 0, canvas.width, canvas.height);
+  return { canvas, ctx };
+}
+
+/** Downscale + JPEG-compress for upload (keeps requests small and fast). */
+export async function compressImage(file: Blob, maxDim = 1600, quality = 0.82): Promise<Blob> {
+  const img = await loadImage(file);
+  const { canvas } = drawScaled(img, Math.min(1, maxDim / Math.max(img.w, img.h)));
+  img.done();
   return new Promise((res, rej) =>
     canvas.toBlob((b) => (b ? res(b) : rej(new Error("compress failed"))), "image/jpeg", quality),
   );
+}
+
+/**
+ * Prepare a photo for Tesseract: OCR misses lines on small images, so scale the
+ * long side to ~2000px (upscaling small photos), convert to greyscale and
+ * stretch the contrast.
+ */
+export async function prepareForOcr(file: Blob): Promise<HTMLCanvasElement> {
+  const img = await loadImage(file);
+  const scale = Math.min(4, 2000 / Math.max(img.w, img.h));
+  const { canvas, ctx } = drawScaled(img, scale);
+  img.done();
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const px = data.data;
+  let lo = 255, hi = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const g = (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114) | 0;
+    px[i] = g;
+    if (g < lo) lo = g;
+    if (g > hi) hi = g;
+  }
+  const range = Math.max(1, hi - lo);
+  for (let i = 0; i < px.length; i += 4) {
+    const v = ((px[i] - lo) * 255) / range;
+    px[i] = px[i + 1] = px[i + 2] = v;
+  }
+  ctx.putImageData(data, 0, 0);
+  return canvas;
 }
 
 function blobToBase64(blob: Blob): Promise<string> {
@@ -45,7 +74,7 @@ function blobToBase64(blob: Blob): Promise<string> {
 }
 
 async function tesseractParse(
-  blob: Blob,
+  file: Blob,
   onProgress: (msg: string) => void,
   fallbackCurrency: string,
 ): Promise<ParsedReceipt> {
@@ -56,7 +85,7 @@ async function tesseractParse(
     },
   });
   try {
-    const { data } = await worker.recognize(blob);
+    const { data } = await worker.recognize(await prepareForOcr(file));
     return normalizeReceipt(parseReceiptText(data.text), fallbackCurrency);
   } finally {
     await worker.terminate();
@@ -96,6 +125,6 @@ export async function scanReceipt(
   }
 
   onStatus(notice);
-  const receipt = await tesseractParse(blob, (m) => onStatus(`${notice}. ${m}`), fallbackCurrency);
+  const receipt = await tesseractParse(file, (m) => onStatus(`${notice}. ${m}`), fallbackCurrency);
   return { receipt, source: "tesseract", notice };
 }

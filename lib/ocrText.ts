@@ -23,8 +23,11 @@ export function detectCurrency(text: string): string | null {
   return null;
 }
 
-// A price at the end of the line: 12.50, 1,234.50, 12,50, 1.250 (3dp), optional trailing symbol
-const PRICE_AT_END = /(-?\(?\d{1,3}(?:[ ,]\d{3})*(?:[.,]\d{1,3})|-?\(?\d+(?:[.,]\d{1,3})?)\)?\s*[A-Za-z€£$₹]{0,3}\s*$/;
+// A price at the end of the line. Must have 2-3 decimals (12.50, 1,234.50, 12,50, 1.250),
+// or a currency symbol right before a whole number (£12). This keeps dates, times and
+// clerk/order numbers from being read as prices.
+const DECIMAL_PRICE = /(\(?-?(?:\d{1,3}(?:,\d{3})+|\d+)[.,]\d{2,3}\)?)\s*[A-Za-z€£$₹]{0,3}\s*$/;
+const SYMBOL_PRICE = /[€£$₹]\s*(\d+)\s*$/;
 
 function toNumber(s: string): number {
   let t = s.replace(/[()\s]/g, "");
@@ -37,8 +40,30 @@ function toNumber(s: string): number {
   return neg ? -n : n;
 }
 
+/** Undo common OCR noise around numbers: "25. 00" -> "25.00", "25.O0" -> "25.00". */
+export function cleanOcrLine(line: string): string {
+  return line
+    .replace(/\s+/g, " ")
+    .replace(/(\d)\s*([.,])\s+(?=[\dOo])/g, "$1$2")
+    .replace(/(?<=\d[.,]?\d*)[Oo]/g, "0")
+    .replace(/[\s:;|_'"`]+$/, "")
+    .trim();
+}
+
+function findPrice(line: string): { amount: number; index: number } | null {
+  const m = line.match(DECIMAL_PRICE) ?? line.match(SYMBOL_PRICE);
+  if (!m || m.index === undefined) return null;
+  const amount = toNumber(m[1] + (line.slice(m.index).includes(")") && !m[1].includes(")") ? ")" : ""));
+  if (!Number.isFinite(amount)) return null;
+  return { amount, index: m.index };
+}
+
+const HAS_WORD = /[A-Za-z؀-ۿ]{2,}/;
+const SUBTOTAL = /\bsub\s*-?\s*t[o0][t1il][a4]/i;
+// fuzzy: OCR often turns TOTAL into "TOIAL", "T0TAL", "TOIAES"
+const TOTAL = /\b(grand\s*)?t[o0][t1il][a4][l1ie]|amount due|balance due/i;
 const SKIP =
-  /\b(sub\s*-?total|total|amount due|balance|cash|card|visa|master|change|paid|payment|tender|thank|table|guest|server|cashier|invoice|receipt|date|time|tel|phone|trn|vat\s*no|gst\s*no|order\s*#?)\b/i;
+  /\b(cash|card|visa|master|change|paid|payment|tender|thank|table|guest|server|clerk|cashier|invoice|receipt|date|time|tel|phone|trn|vat\s*no|gst\s*no|order\s*#?)\b/i;
 const TAX = /\b(vat|tax|gst|hst|pst)\b/i;
 const SERVICE = /\b(service|svc|gratuity|tip)\b/i;
 const DISCOUNT = /\b(discount|disc|promo|coupon|off)\b/i;
@@ -47,24 +72,32 @@ const FEE = /\b(fee|charge|delivery|packaging|surcharge)\b/i;
 export function parseReceiptText(text: string): RawReceipt {
   const out: RawReceipt = { items: [], charges: [], subtotal: null, total: null };
   out.currency = detectCurrency(text);
-  const lines = text.split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const lines = text.split(/\r?\n/).map(cleanOcrLine).filter(Boolean);
 
-  for (const line of lines) {
-    const m = line.match(PRICE_AT_END);
-    if (!m || m.index === undefined) continue;
-    const amount = toNumber(m[1] + (line.slice(m.index).includes(")") ? ")" : ""));
-    if (!Number.isFinite(amount)) continue;
-    let label = line.slice(0, m.index).replace(/[\s:.\-–@xX*]+$/, "").trim();
-    // strip currency symbols in label tail
-    label = label.replace(/[€£$₹]\s*$/, "").trim();
-    if (!/[A-Za-z؀-ۿ]{2,}/.test(label)) continue;
+  // A label line with no price, waiting for its price on the next line
+  // (long item names often wrap: "1 LRG COD & CHIPS" / "£11.95").
+  let pending: string | null = null;
 
-    if (/\bsub\s*-?total\b/i.test(label)) {
+  for (const rawLine of lines) {
+    const p = findPrice(rawLine);
+    if (!p) {
+      pending = HAS_WORD.test(rawLine) && !SKIP.test(rawLine) && !TOTAL.test(rawLine) ? rawLine : null;
+      continue;
+    }
+    const { amount } = p;
+    let label = rawLine.slice(0, p.index).replace(/[\s:.\-–@xX*€£$₹]+$/, "").trim();
+    if (!HAS_WORD.test(label)) {
+      if (!pending) continue; // a lone number, e.g. "(€37.50)" under the total
+      label = pending; // wrapped line: use the label from the line above
+    }
+    pending = null;
+
+    if (SUBTOTAL.test(label)) {
       out.subtotal = Math.abs(amount);
       continue;
     }
-    if (/\b(grand\s*)?total\b|amount due|balance due/i.test(label)) {
-      out.total = Math.abs(amount); // last "total" wins (usually grand total)
+    if (TOTAL.test(label)) {
+      out.total ??= Math.abs(amount); // first total; later ones are often other currencies
       continue;
     }
     if (DISCOUNT.test(label) || amount < 0) {
@@ -92,8 +125,8 @@ export function parseReceiptText(text: string): RawReceipt {
       quantity = Number(q[1]) || 1;
       label = q[2];
     }
-    // Drop a trailing unit price column ("Naan 2.00") when quantity > 1
-    const trailingUnit = label.match(/^(.*?)\s+\d+[.,]\d{1,3}$/);
+    // Drop a trailing unit price column ("Naan 2.00")
+    const trailingUnit = label.match(/^(.*?)\s+[€£$₹]?\d+[.,]\d{1,3}$/);
     if (trailingUnit) label = trailingUnit[1];
 
     out.items!.push({
