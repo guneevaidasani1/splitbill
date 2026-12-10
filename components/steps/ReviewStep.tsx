@@ -164,7 +164,9 @@ export function ReviewStep({ bill, update }: { bill: Bill; update: Update }) {
           ) : mismatch ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-3 py-1 text-sm font-semibold text-warn-text">
               <TriangleAlert className="h-4 w-4" aria-hidden />
-              Off by <span className="tnum">{fmt(Math.abs(parsed - bill.receiptTotal!))}</span>
+              <span>
+                Off by <span className="tnum">{fmt(Math.abs(parsed - bill.receiptTotal!))}</span>
+              </span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-sm font-semibold text-accent-text">

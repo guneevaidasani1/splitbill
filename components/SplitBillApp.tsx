@@ -45,7 +45,7 @@ export default function SplitBillApp() {
       case 3:
         return {
           ok: unassigned === 0,
-          note: unassigned > 0 ? `${unassigned} item${unassigned === 1 ? "" : "s"} unassigned` : "All items assigned",
+          note: unassigned > 0 ? `${unassigned} unassigned` : "All assigned",
         };
       default:
         return { ok: true };
@@ -125,7 +125,7 @@ export default function SplitBillApp() {
             {step > 0 && step < STEPS.length - 1 && (
               <footer className="sticky bottom-0 z-20 mt-6 border-t border-line bg-surface/90 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] backdrop-blur-md lg:px-0 lg:pb-5">
                 <div className="flex items-center gap-2">
-                  <Button variant="secondary" onClick={() => go(step - 1)} aria-label="Back">
+                  <Button variant="secondary" className="px-4 sm:px-5" onClick={() => go(step - 1)} aria-label="Back">
                     <ArrowLeft className="h-4 w-4" aria-hidden />
                     <span className="hidden sm:inline">Back</span>
                   </Button>
@@ -144,7 +144,7 @@ export default function SplitBillApp() {
                       <span className="truncate">{gate.note}</span>
                     </span>
                   )}
-                  <Button className="ml-auto min-w-32 flex-1 sm:flex-none" disabled={!gate.ok} onClick={() => go(step + 1)}>
+                  <Button className={`ml-auto sm:min-w-32 sm:flex-none ${gate.note ? "shrink-0" : "flex-1"}`} disabled={!gate.ok} onClick={() => go(step + 1)}>
                     {step === STEPS.length - 2 ? "See split" : "Next"}
                     <ArrowRight className="h-4 w-4" aria-hidden />
                   </Button>

@@ -59,11 +59,11 @@ export function BillPreview({ bill }: { bill: Bill }) {
                         ) : unassigned ? (
                           <span className="h-2 w-2 rounded-full bg-amber-400" title="Unassigned" />
                         ) : (
-                          <span className="flex -space-x-1.5">
+                          <span className="flex -space-x-1">
                             {ids.slice(0, 4).map((pid) => {
                               const p = bill.people.find((x) => x.id === pid);
                               return p ? (
-                                <span key={pid} className="rounded-full ring-2 ring-card">
+                                <span key={pid} className="flex rounded-full ring-2 ring-card">
                                   <Avatar name={p.name} color={personColor(bill.people, pid)} size="sm" />
                                 </span>
                               ) : null;

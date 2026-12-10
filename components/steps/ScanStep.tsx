@@ -149,7 +149,7 @@ export function ScanStep({
         </div>
       )}
 
-      <div className="hidden justify-center lg:flex">
+      <div className="flex justify-center">
         <Button variant="ghost" onClick={enterManually}>
           <PencilLine className="h-4 w-4" aria-hidden />
           Enter items manually
@@ -162,16 +162,10 @@ export function ScanStep({
           <Camera className="h-5 w-5" aria-hidden />
           Take photo
         </Button>
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" onClick={() => libRef.current?.click()}>
-            <ImagePlus className="h-4 w-4" aria-hidden />
-            Choose from library
-          </Button>
-          <Button variant="ghost" onClick={enterManually}>
-            <PencilLine className="h-4 w-4" aria-hidden />
-            Type it in
-          </Button>
-        </div>
+        <Button variant="secondary" onClick={() => libRef.current?.click()}>
+          <ImagePlus className="h-4 w-4" aria-hidden />
+          Choose from library
+        </Button>
       </div>
     </div>
   );

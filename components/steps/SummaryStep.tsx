@@ -56,7 +56,7 @@ export function SummaryStep({ bill, onReset, onBack }: { bill: Bill; onReset: ()
     <div className="flex flex-1 flex-col gap-4">
       <StepHeading title="Who owes what" subtitle="Tap a name to see the breakdown." />
 
-      <ul className="grid gap-3 sm:grid-cols-2">
+      <ul className="flex flex-col gap-3">
         {r.people.map((p, idx) => {
           const c = personColor(bill.people, p.personId);
           const isOpen = !!open[p.personId];
@@ -78,7 +78,7 @@ export function SummaryStep({ bill, onReset, onBack }: { bill: Bill; onReset: ()
                 <Avatar name={p.name} color={c} size="lg" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-display text-lg font-semibold">{p.name}</span>
-                  <span className="block text-sm text-muted">
+                  <span className="block text-sm whitespace-nowrap text-muted">
                     {p.items.length} item{p.items.length === 1 ? "" : "s"}
                     {p.chargesTotal !== 0 && " + extras"}
                   </span>
@@ -152,7 +152,7 @@ export function SummaryStep({ bill, onReset, onBack }: { bill: Bill; onReset: ()
       </Button>
 
       <div className="sticky bottom-0 -mx-5 mt-auto flex gap-2 border-t border-line bg-surface/90 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] backdrop-blur-md lg:mx-0 lg:px-0 lg:pb-5">
-        <Button variant="secondary" onClick={onBack} aria-label="Back to extras">
+        <Button variant="secondary" className="px-4 sm:px-5" onClick={onBack} aria-label="Back to extras">
           <ArrowLeft className="h-4 w-4" aria-hidden />
           <span className="hidden sm:inline">Back</span>
         </Button>

@@ -207,10 +207,10 @@ export function AssignStep({ bill, update }: { bill: Bill; update: Update }) {
                 <button
                   onClick={() => setCustomOpen((o) => ({ ...o, [item.id]: !open }))}
                   aria-expanded={open}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-btn px-2 font-medium text-accent-text hover:bg-accent-soft"
+                  className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-btn px-2 font-medium whitespace-nowrap text-accent-text hover:bg-accent-soft"
                 >
                   <SlidersHorizontal className="h-4 w-4" aria-hidden />
-                  {open ? "Hide custom split" : "Custom split"}
+                  {open ? "Hide" : "Custom"}<span className="hidden sm:inline">&nbsp;split</span>
                   <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
                 </button>
               </div>

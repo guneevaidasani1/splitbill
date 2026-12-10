@@ -112,7 +112,7 @@ export function ExtrasStep({ bill, update }: { bill: Bill; update: Update }) {
                 aria-pressed={bill.tip.mode === m}
                 onClick={() => update((b) => ({ ...b, tip: { mode: m, value: 0 } }))}
                 className={`min-h-9 rounded-[9px] px-3 transition-colors ${
-                  bill.tip.mode === m ? "bg-card font-semibold text-fg shadow-sm" : "text-muted hover:text-fg"
+                  bill.tip.mode === m ? "bg-accent-soft font-semibold text-accent-text ring-1 ring-accent/40" : "text-muted hover:text-fg"
                 }`}
               >
                 {m === "percent" ? "%" : "Amount"}
