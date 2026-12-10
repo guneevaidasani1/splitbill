@@ -23,7 +23,10 @@ export const STEPS = ["Scan", "Review", "People", "Assign", "Extras", "Summary"]
 
 const KEY = "splitbill:v1";
 
-export const emptyBill = (currency = "USD"): Bill => ({
+/** New bills start in Indian rupees; the currency picker and scanned receipts can change it. */
+export const DEFAULT_CURRENCY = "INR";
+
+export const emptyBill = (currency = DEFAULT_CURRENCY): Bill => ({
   step: 0,
   currency,
   items: [],
@@ -36,17 +39,6 @@ export const emptyBill = (currency = "USD"): Bill => ({
   source: null,
 });
 
-export function guessCurrency(): string {
-  if (typeof navigator === "undefined") return "USD";
-  const region = (navigator.language.split("-")[1] ?? "").toUpperCase();
-  const map: Record<string, string> = {
-    US: "USD", GB: "GBP", AE: "AED", SA: "SAR", QA: "QAR", KW: "KWD", BH: "BHD", OM: "OMR",
-    IN: "INR", PK: "PKR", CA: "CAD", AU: "AUD", JP: "JPY", DE: "EUR", FR: "EUR", ES: "EUR",
-    IT: "EUR", NL: "EUR", IE: "EUR", EG: "EGP", SG: "SGD", MY: "MYR",
-  };
-  return map[region] ?? "USD";
-}
-
 /** Bill state persisted to localStorage. `hydrated` is false until loaded on the client. */
 export function useBill() {
   const [bill, setBill] = useState<Bill>(() => emptyBill());
@@ -56,7 +48,7 @@ export function useBill() {
   useEffect(() => {
     if (loaded.current) return;
     loaded.current = true;
-    let next: Bill = emptyBill(guessCurrency());
+    let next: Bill = emptyBill();
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) next = { ...next, ...(JSON.parse(raw) as Bill) };
