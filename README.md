@@ -38,7 +38,7 @@ Note that the camera input needs HTTPS on some phones. The Vercel deployment pro
    `.env.local` is git-ignored. Never commit your key.
 
 The free tier has per-minute and per-day request limits. When you hit them, the app shows "Scanner is busy, using backup reader" and uses Tesseract instead.
-By default the app uses the `gemini-flash-latest` model. To pin a different vision-capable Flash model, set `GEMINI_MODEL`, for example `GEMINI_MODEL=gemini-2.5-flash`.
+Free-tier models are sometimes briefly overloaded, so the app tries `gemini-flash-latest`, then `gemini-3.5-flash`, then `gemini-3.5-flash-lite`. To try a model of your own first, set `GEMINI_MODEL`, for example `GEMINI_MODEL=gemini-3.8-flash`.
 
 ## Deploy on Vercel (free Hobby plan)
 

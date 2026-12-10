@@ -56,7 +56,10 @@ const SCHEMA = {
   required: ["items", "charges", "currency"],
 };
 
-const fail = (error: string, status: number) => Response.json({ error }, { status });
+// Tried in order after GEMINI_MODEL (if set). All are vision-capable Flash models.
+const FALLBACK_MODELS = ["gemini-flash-latest", "gemini-3.5-flash", "gemini-3.5-flash-lite"];
+
+const fail =(error: string, status: number) => Response.json({ error }, { status });
 
 export async function POST(request: Request) {
   const key = process.env.GEMINI_API_KEY;
@@ -73,36 +76,45 @@ export async function POST(request: Request) {
   if (!image || !/^image\//.test(mimeType)) return fail("bad_request", 400);
   if (image.length > MAX_BASE64) return fail("too_large", 413);
 
-  const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  // Free-tier Flash models are often briefly overloaded (503) or rate-limited
+  // (429, quotas are per model), so try a few in order before giving up.
+  const models = [
+    ...new Set(
+      [process.env.GEMINI_MODEL, ...FALLBACK_MODELS].filter((m): m is string => !!m?.trim()),
+    ),
+  ];
+  const payload = JSON.stringify({
+    contents: [{ role: "user", parts: [{ text: PROMPT }, { inlineData: { mimeType, data: image } }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: SCHEMA },
+  });
+  const deadline = Date.now() + 55_000;
 
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        contents: [
-          { role: "user", parts: [{ text: PROMPT }, { inlineData: { mimeType, data: image } }] },
-        ],
-        generationConfig: {
-          temperature: 0,
-          responseMimeType: "application/json",
-          responseSchema: SCHEMA,
-        },
-      }),
-      signal: AbortSignal.timeout(50_000),
-    });
-  } catch {
-    return fail("unreachable", 502);
+  let res: Response | null = null;
+  let busy = false;
+  for (const model of models) {
+    const remaining = deadline - Date.now();
+    if (remaining < 5_000) break;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    try {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: payload,
+        signal: AbortSignal.timeout(Math.min(40_000, remaining)),
+      });
+      if (r.ok) {
+        res = r;
+        break;
+      }
+      const detail = (await r.text()).slice(0, 300);
+      console.error(`Gemini ${model} -> ${r.status}`, detail);
+      if (r.status === 429 || r.status === 503) busy = true;
+      else if (r.status !== 404 && r.status !== 500) return fail("upstream_error", 502);
+    } catch (e) {
+      console.error(`Gemini ${model} -> network error`, (e as Error).message);
+    }
   }
-
-  if (res.status === 429) return fail("rate_limited", 429);
-  if (res.status === 503) return fail("rate_limited", 429); // model overloaded: same UX
-  if (!res.ok) {
-    console.error("Gemini error", res.status, (await res.text()).slice(0, 500));
-    return fail("upstream_error", 502);
-  }
+  if (!res) return busy ? fail("rate_limited", 429) : fail("unreachable", 502);
 
   try {
     const data = await res.json();
