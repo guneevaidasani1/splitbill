@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { isValidCurrency } from "@/lib/money";
+import { fieldClass } from "./ui";
 
 const COMMON = ["USD", "EUR", "GBP", "AED", "SAR", "QAR", "KWD", "BHD", "OMR", "INR", "PKR", "EGP", "CAD", "AUD", "SGD", "JPY"];
 
@@ -27,7 +28,8 @@ export function CurrencyPicker({ value, onChange }: { value: string; onChange: (
           onChange={(e) => setText(e.target.value)}
           onBlur={() => setCustom(false)}
           placeholder="ISO"
-          className="h-10 w-20 rounded-xl bg-zinc-800 px-2 text-center uppercase outline-none focus:ring-2 focus:ring-emerald-500"
+          aria-label="Currency code"
+          className={`${fieldClass} w-20 text-center uppercase`}
         />
       </form>
     );
@@ -37,7 +39,7 @@ export function CurrencyPicker({ value, onChange }: { value: string; onChange: (
       aria-label="Currency"
       value={value}
       onChange={(e) => (e.target.value === "__other" ? setCustom(true) : onChange(e.target.value))}
-      className="h-10 rounded-xl bg-zinc-800 px-3 font-semibold text-zinc-100 outline-none"
+      className={`${fieldClass} font-semibold`}
     >
       {!COMMON.includes(value) && <option value={value}>{value}</option>}
       {COMMON.map((c) => (

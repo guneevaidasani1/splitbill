@@ -1,18 +1,20 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { ArrowLeft, ArrowRight, CircleAlert, CircleCheck } from "lucide-react";
+import { useEffect } from "react";
 import { computeSplit } from "@/lib/split";
 import { emptyBill, STEPS, useBill } from "@/lib/store";
+import { BillPreview } from "./BillPreview";
 import { AssignStep } from "./steps/AssignStep";
 import { ExtrasStep } from "./steps/ExtrasStep";
 import { PeopleStep } from "./steps/PeopleStep";
 import { ReviewStep } from "./steps/ReviewStep";
 import { ScanStep } from "./steps/ScanStep";
 import { SummaryStep } from "./steps/SummaryStep";
-import { Button } from "./ui";
+import { Button, Logo, ThemeToggle } from "./ui";
 
 export default function SplitBillApp() {
   const { bill, update, hydrated } = useBill();
-  const topRef = useRef<HTMLDivElement>(null);
   const step = bill.step;
 
   useEffect(() => {
@@ -20,7 +22,7 @@ export default function SplitBillApp() {
   }, [step]);
 
   if (!hydrated) {
-    return <div className="min-h-dvh bg-zinc-950" />;
+    return <div className="min-h-dvh bg-surface" />;
   }
 
   const unassigned =
@@ -43,7 +45,7 @@ export default function SplitBillApp() {
       case 3:
         return {
           ok: unassigned === 0,
-          note: unassigned > 0 ? `${unassigned} item${unassigned === 1 ? "" : "s"} unassigned` : "All items assigned ✓",
+          note: unassigned > 0 ? `${unassigned} unassigned` : "All assigned",
         };
       default:
         return { ok: true };
@@ -53,61 +55,111 @@ export default function SplitBillApp() {
   const go = (s: number) => update((b) => ({ ...b, step: Math.max(0, Math.min(STEPS.length - 1, s)) }));
 
   return (
-    <div ref={topRef} className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4">
-      <header className="sticky top-0 z-10 -mx-4 bg-zinc-950/95 px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-3 backdrop-blur">
-        <div className="mb-2 flex items-center justify-between text-xs font-medium text-zinc-500">
-          <span className="font-bold text-emerald-400">SplitBill</span>
-          <span>
-            {step + 1}/{STEPS.length} · {STEPS[step]}
-          </span>
-        </div>
-        <div className="flex gap-1" role="progressbar" aria-valuenow={step + 1} aria-valuemin={1} aria-valuemax={STEPS.length}>
-          {STEPS.map((s, i) => (
-            <div key={s} className={`h-1.5 flex-1 rounded-full ${i <= step ? "bg-emerald-500" : "bg-zinc-800"}`} />
-          ))}
-        </div>
-      </header>
-
-      <main className="flex flex-1 flex-col pt-2">
-        {step === 0 && <ScanStep bill={bill} update={update} />}
-        {step === 1 && <ReviewStep bill={bill} update={update} />}
-        {step === 2 && <PeopleStep bill={bill} update={update} />}
-        {step === 3 && <AssignStep bill={bill} update={update} />}
-        {step === 4 && <ExtrasStep bill={bill} update={update} />}
-        {step === 5 && <SummaryStep bill={bill} onReset={() => update(() => emptyBill(bill.currency))} />}
-      </main>
-
-      {step > 0 && step < STEPS.length - 1 && (
-        <footer className="sticky bottom-0 -mx-4 border-t border-zinc-900 bg-zinc-950/95 px-4 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] backdrop-blur">
-          {gate.note && (
-            <p className={`mb-2 text-center text-sm font-medium ${gate.ok ? "text-emerald-400" : "text-amber-400"}`}>
-              {gate.note}
-            </p>
-          )}
-          <div className="flex gap-2">
-            <Button variant="soft" className="w-28" onClick={() => go(step - 1)}>
-              ← Back
-            </Button>
-            <Button className="flex-1" disabled={!gate.ok} onClick={() => go(step + 1)}>
-              {step === STEPS.length - 2 ? "See split →" : "Next →"}
-            </Button>
+    <MotionConfig reducedMotion="user">
+      <div className="flex min-h-dvh flex-col">
+        <header className="sticky top-0 z-30 border-b border-line bg-surface/85 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+          <div className="mx-auto w-full max-w-[1100px] px-5 pt-3 pb-4 lg:px-8">
+            <div className="flex items-center justify-between gap-4">
+              <Logo />
+              <div className="flex items-center gap-2">
+                <p className="text-sm">
+                  <span className="font-semibold">{STEPS[step]}</span>
+                  <span className="tnum ml-2 text-subtle">
+                    {step + 1}/{STEPS.length}
+                  </span>
+                </p>
+                <ThemeToggle />
+              </div>
+            </div>
+            <div
+              className="mt-3 flex gap-1.5"
+              role="progressbar"
+              aria-label="Progress"
+              aria-valuenow={step + 1}
+              aria-valuemin={1}
+              aria-valuemax={STEPS.length}
+              aria-valuetext={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}
+            >
+              {STEPS.map((s, i) => (
+                <div key={s} className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
+                  <motion.div
+                    className={`h-full rounded-full bg-accent ${i === step ? "motion-safe:animate-step-pulse" : ""}`}
+                    initial={false}
+                    animate={{ width: i <= step ? "100%" : "0%" }}
+                    transition={{ duration: 0.35, ease: "easeOut" }}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
-        </footer>
-      )}
-      {step === STEPS.length - 1 && (
-        <footer className="pb-[max(env(safe-area-inset-bottom),0.75rem)]">
-          <Button variant="ghost" className="w-full" onClick={() => go(step - 1)}>
-            ← Back to extras
-          </Button>
-        </footer>
-      )}
-      {step === 0 && bill.items.length > 0 && (
-        <footer className="pb-[max(env(safe-area-inset-bottom),0.75rem)]">
-          <Button variant="ghost" className="w-full" onClick={() => go(1)}>
-            Continue current bill →
-          </Button>
-        </footer>
-      )}
-    </div>
+        </header>
+
+        <div className="mx-auto grid w-full max-w-[1100px] flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-10 lg:px-8">
+          <div className="flex min-w-0 flex-col">
+            <main className="flex flex-1 flex-col px-5 pt-6 lg:px-0">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={step}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.22, ease: "easeOut" }}
+                  className="flex flex-1 flex-col"
+                >
+                  {step === 0 && <ScanStep bill={bill} update={update} onContinue={() => go(1)} />}
+                  {step === 1 && <ReviewStep bill={bill} update={update} />}
+                  {step === 2 && <PeopleStep bill={bill} update={update} />}
+                  {step === 3 && <AssignStep bill={bill} update={update} />}
+                  {step === 4 && <ExtrasStep bill={bill} update={update} />}
+                  {step === 5 && (
+                    <SummaryStep
+                      bill={bill}
+                      onReset={() => update(() => emptyBill(bill.currency))}
+                      onBack={() => go(step - 1)}
+                    />
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            </main>
+
+            {step > 0 && step < STEPS.length - 1 && (
+              <footer className="sticky bottom-0 z-20 mt-6 border-t border-line bg-surface/90 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] backdrop-blur-md lg:px-0 lg:pb-5">
+                <div className="flex items-center gap-2">
+                  <Button variant="secondary" className="px-4 sm:px-5" onClick={() => go(step - 1)} aria-label="Back">
+                    <ArrowLeft className="h-4 w-4" aria-hidden />
+                    <span className="hidden sm:inline">Back</span>
+                  </Button>
+                  {gate.note && (
+                    <span
+                      role="status"
+                      className={`inline-flex min-w-0 items-center gap-1.5 truncate rounded-full px-3 py-1.5 text-sm font-semibold ${
+                        gate.ok ? "bg-accent-soft text-accent-text" : "bg-warn-soft text-warn-text"
+                      }`}
+                    >
+                      {gate.ok ? (
+                        <CircleCheck className="h-4 w-4 shrink-0" aria-hidden />
+                      ) : (
+                        <CircleAlert className="h-4 w-4 shrink-0" aria-hidden />
+                      )}
+                      <span className="truncate">{gate.note}</span>
+                    </span>
+                  )}
+                  <Button className={`ml-auto sm:min-w-32 sm:flex-none ${gate.note ? "shrink-0" : "flex-1"}`} disabled={!gate.ok} onClick={() => go(step + 1)}>
+                    {step === STEPS.length - 2 ? "See split" : "Next"}
+                    <ArrowRight className="h-4 w-4" aria-hidden />
+                  </Button>
+                </div>
+              </footer>
+            )}
+          </div>
+
+          <aside className="hidden lg:block" aria-label="Bill preview">
+            <div className="sticky top-28 pt-6 pb-8">
+              <BillPreview bill={bill} />
+            </div>
+          </aside>
+        </div>
+      </div>
+    </MotionConfig>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
+import { HandCoins, Plus, ReceiptText, X } from "lucide-react";
 import { formatMoney } from "@/lib/money";
 import { newId } from "@/lib/receipt";
 import type { Charge, ChargeType } from "@/lib/split";
 import { chargesSum, itemsSum, tipAmount, type Bill } from "@/lib/store";
-import { Button, Card, MoneyInput } from "../ui";
+import { Button, Card, EmptyState, IconButton, Money, MoneyInput, StepHeading, fieldClass } from "../ui";
 
 type Update = (fn: (b: Bill) => Bill) => void;
 const TYPES: ChargeType[] = ["tax", "service", "fee", "discount"];
@@ -21,85 +22,98 @@ export function ExtrasStep({ bill, update }: { bill: Bill; update: Update }) {
   const n = Math.max(1, bill.people.length);
 
   return (
-    <div className="flex flex-col gap-3 pb-4">
-      <div>
-        <h2 className="text-2xl font-bold">Tax, service & tip</h2>
-        <p className="text-zinc-400">Split equally between all {bill.people.length} people.</p>
-      </div>
+    <div className="flex flex-col gap-5">
+      <StepHeading title="Tax, service & tip" subtitle={`Split equally between all ${bill.people.length} people.`} />
 
-      {bill.charges.length === 0 && <p className="text-zinc-500">No charges on this receipt.</p>}
-
-      {bill.charges.map((c) => (
-        <Card key={c.id} className="flex flex-col gap-2 !p-3">
-          <div className="flex gap-2">
-            <input
-              aria-label="Charge name"
-              value={c.label}
-              onChange={(e) => setCharge(c.id, { label: e.target.value })}
-              className="min-h-12 min-w-0 flex-1 rounded-xl bg-zinc-800 px-3 outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-            <button
-              aria-label={`Delete ${c.label}`}
-              onClick={() => update((b) => ({ ...b, charges: b.charges.filter((x) => x.id !== c.id) }))}
-              className="h-12 w-12 shrink-0 rounded-xl text-xl text-rose-400 active:bg-rose-950"
-            >
-              ✕
-            </button>
-          </div>
-          <div className="flex gap-2">
-            <select
-              aria-label="Charge type"
-              value={c.type}
-              onChange={(e) => {
-                const type = e.target.value as ChargeType;
-                const abs = Math.abs(c.amount);
-                setCharge(c.id, { type, amount: type === "discount" ? -abs : abs });
-              }}
-              className="min-h-12 rounded-xl bg-zinc-800 px-3 outline-none"
-            >
-              {TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {TYPE_LABEL[t]}
-                </option>
-              ))}
-            </select>
-            <MoneyInput
-              ariaLabel="Charge amount"
-              value={Math.abs(c.amount)}
-              currency={cur}
-              onChange={(v) => {
-                const abs = Math.abs(v ?? 0);
-                setCharge(c.id, { amount: c.type === "discount" ? -abs : abs });
-              }}
-              className="min-w-0 flex-1"
-            />
-          </div>
-          {c.amount !== 0 && (
-            <p className="text-right text-xs text-zinc-500">
-              {c.type === "discount" ? "−" : ""}≈ {fmt(Math.round(Math.abs(c.amount) / n))} each
-            </p>
-          )}
+      {bill.charges.length === 0 ? (
+        <EmptyState icon={ReceiptText} title="No charges on this receipt" line="Add tax, service or a discount if it's missing." />
+      ) : (
+        <Card className="!p-2 sm:!p-3">
+          <ul className="divide-y divide-line">
+            {bill.charges.map((c) => (
+              <li key={c.id} className="flex flex-col gap-2 py-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <div className="flex min-w-0 flex-1 gap-2 sm:contents">
+                  <input
+                    aria-label="Charge name"
+                    value={c.label}
+                    onChange={(e) => setCharge(c.id, { label: e.target.value })}
+                    className={`${fieldClass} min-w-0 flex-1 font-medium`}
+                  />
+                  <IconButton
+                    icon={X}
+                    tone="danger"
+                    label={`Delete ${c.label}`}
+                    onClick={() => update((b) => ({ ...b, charges: b.charges.filter((x) => x.id !== c.id) }))}
+                    className="sm:order-2"
+                  />
+                </div>
+                <div className="flex gap-2 sm:contents">
+                  <select
+                    aria-label="Charge type"
+                    value={c.type}
+                    onChange={(e) => {
+                      const type = e.target.value as ChargeType;
+                      const abs = Math.abs(c.amount);
+                      setCharge(c.id, { type, amount: type === "discount" ? -abs : abs });
+                    }}
+                    className={fieldClass}
+                  >
+                    {TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {TYPE_LABEL[t]}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex min-w-0 flex-1 flex-col items-end gap-0.5 sm:order-1 sm:w-36 sm:flex-none">
+                    <MoneyInput
+                      ariaLabel="Charge amount"
+                      value={Math.abs(c.amount)}
+                      currency={cur}
+                      onChange={(v) => {
+                        const abs = Math.abs(v ?? 0);
+                        setCharge(c.id, { amount: c.type === "discount" ? -abs : abs });
+                      }}
+                      className="w-full font-semibold"
+                    />
+                  </div>
+                </div>
+                {c.amount !== 0 && (
+                  <p className="tnum text-right text-xs text-subtle sm:order-3 sm:basis-full">
+                    {c.type === "discount" ? "−" : ""}≈ {fmt(Math.round(Math.abs(c.amount) / n))} each
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
         </Card>
-      ))}
+      )}
 
       <Button
-        variant="soft"
+        variant="secondary"
+        className="self-start"
         onClick={() =>
           update((b) => ({ ...b, charges: [...b.charges, { id: newId(), label: "Charge", amount: 0, type: "fee" }] }))
         }
       >
-        + Add charge or discount
+        <Plus className="h-4 w-4" aria-hidden />
+        Add charge or discount
       </Button>
 
-      <Card className="mt-2 flex flex-col gap-3">
+      <Card className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <span className="font-semibold">Tip (optional)</span>
-          <div className="flex rounded-xl bg-zinc-800 p-1 text-sm">
+          <h3 className="flex items-center gap-2 text-base font-bold">
+            <HandCoins className="h-4 w-4 text-accent-text" aria-hidden />
+            Tip <span className="font-sans text-sm font-normal text-subtle">(optional)</span>
+          </h3>
+          <div className="flex rounded-btn bg-raised p-1 text-sm" role="group" aria-label="Tip mode">
             {(["percent", "fixed"] as const).map((m) => (
               <button
                 key={m}
+                aria-pressed={bill.tip.mode === m}
                 onClick={() => update((b) => ({ ...b, tip: { mode: m, value: 0 } }))}
-                className={`min-h-9 rounded-lg px-3 ${bill.tip.mode === m ? "bg-zinc-600 font-semibold" : "text-zinc-400"}`}
+                className={`min-h-9 rounded-[9px] px-3 transition-colors ${
+                  bill.tip.mode === m ? "bg-accent-soft font-semibold text-accent-text ring-1 ring-accent/40" : "text-muted hover:text-fg"
+                }`}
               >
                 {m === "percent" ? "%" : "Amount"}
               </button>
@@ -111,9 +125,10 @@ export function ExtrasStep({ bill, update }: { bill: Bill; update: Update }) {
             {[0, 5, 10, 15, 20].map((p) => (
               <button
                 key={p}
+                aria-pressed={bill.tip.value === p}
                 onClick={() => update((b) => ({ ...b, tip: { mode: "percent", value: p } }))}
-                className={`min-h-12 rounded-xl font-semibold ${
-                  bill.tip.value === p ? "bg-emerald-500 text-zinc-950" : "bg-zinc-800"
+                className={`tnum min-h-12 rounded-btn font-semibold transition-colors ${
+                  bill.tip.value === p ? "bg-accent text-accent-fg" : "bg-raised hover:bg-raised-hover"
                 }`}
               >
                 {p === 0 ? "None" : `${p}%`}
@@ -129,16 +144,16 @@ export function ExtrasStep({ bill, update }: { bill: Bill; update: Update }) {
           />
         )}
         {tip > 0 && (
-          <p className="text-sm text-zinc-400">
-            Tip {fmt(tip)}
+          <p className="text-sm text-muted">
+            Tip <span className="tnum">{fmt(tip)}</span>
             {bill.tip.mode === "percent" && ` (${bill.tip.value}% of items)`}
           </p>
         )}
       </Card>
 
-      <div className="flex justify-between px-1 text-lg font-bold">
-        <span>Total</span>
-        <span className="tabular-nums">{fmt(total)}</span>
+      <div className="flex items-baseline justify-between rounded-card bg-accent-soft px-5 py-4">
+        <span className="font-semibold">Total</span>
+        <Money value={total} currency={cur} className="font-display text-2xl font-bold" />
       </div>
     </div>
   );
