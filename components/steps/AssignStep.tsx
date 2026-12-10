@@ -1,9 +1,11 @@
 "use client";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowRight, Check, ChevronDown, CircleAlert, Smartphone, SlidersHorizontal, Users, X } from "lucide-react";
 import { useState } from "react";
 import { formatMoney } from "@/lib/money";
 import { computeSplit, type Assignment, type Item, type Person } from "@/lib/split";
 import { effectiveAssignment, type Bill } from "@/lib/store";
-import { Avatar, Button, Card, Stepper, personColor } from "../ui";
+import { Avatar, Button, Card, StepHeading, Stepper, personColor } from "../ui";
 
 type Update = (fn: (b: Bill) => Bill) => void;
 
@@ -48,46 +50,61 @@ export function AssignStep({ bill, update }: { bill: Bill; update: Update }) {
   // ---------- Pass the phone ----------
   if (passIdx !== null) {
     const person = people[passIdx];
+    const c = personColor(people, person.id);
     const last = passIdx === people.length - 1;
     return (
-      <div className="flex flex-col gap-3 pb-4">
-        <div className="flex items-center gap-3 py-2">
-          <Avatar name={person.name} color={personColor(people, person.id)} size="lg" />
-          <div>
-            <p className="text-sm text-zinc-400">
-              Pass the phone · {passIdx + 1} of {people.length}
+      <div className="flex flex-col gap-4">
+        <div className={`flex items-center gap-4 rounded-card p-4 ${c.soft}`}>
+          <Avatar name={person.name} color={c} size="xl" />
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-sm text-muted">
+              <Smartphone className="h-4 w-4" aria-hidden />
+              Pass the phone · <span className="tnum">{passIdx + 1} of {people.length}</span>
             </p>
             <h2 className="text-2xl font-bold">{person.name}, tap what you had</h2>
           </div>
         </div>
-        {bill.items.map((item) => {
-          const a = effectiveAssignment(bill, item);
-          const everyone = !!a?.everyone;
-          const mine = everyone || !!sharesOf(a, people)[person.id];
-          return (
-            <button
-              key={item.id}
-              disabled={everyone}
-              onClick={() => togglePerson(item, person.id)}
-              className={`flex min-h-16 items-center justify-between rounded-2xl border-2 px-4 text-left transition-colors ${
-                mine ? "border-emerald-500 bg-emerald-500/10" : "border-zinc-800 bg-zinc-900"
-              } ${everyone ? "opacity-60" : ""}`}
-            >
-              <span className="font-medium">
-                {mine ? "✓ " : ""}
-                {item.name || "Item"}
-                {everyone && <span className="ml-2 text-xs text-zinc-400">Everyone</span>}
-              </span>
-              <span className="tabular-nums text-zinc-400">{formatMoney(item.lineTotal, cur)}</span>
-            </button>
-          );
-        })}
+        <ul className="flex flex-col gap-2">
+          {bill.items.map((item) => {
+            const a = effectiveAssignment(bill, item);
+            const everyone = !!a?.everyone;
+            const mine = everyone || !!sharesOf(a, people)[person.id];
+            return (
+              <li key={item.id}>
+                <motion.button
+                  whileTap={everyone ? undefined : { scale: 0.98 }}
+                  disabled={everyone}
+                  aria-pressed={mine}
+                  onClick={() => togglePerson(item, person.id)}
+                  className={`flex min-h-16 w-full items-center gap-3 rounded-card border-2 px-4 text-left transition-colors ${
+                    mine ? `border-transparent ${c.soft} ring-2 ${c.ring}` : "border-line bg-card hover:bg-raised"
+                  } ${everyone ? "cursor-not-allowed opacity-70" : ""}`}
+                >
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors ${
+                      mine ? c.solid : "ring-2 ring-line"
+                    }`}
+                  >
+                    {mine && <Check className="h-4 w-4" aria-hidden />}
+                  </span>
+                  <span className="min-w-0 flex-1 font-medium">
+                    {item.name || "Item"}
+                    {everyone && <EveryoneBadge />}
+                  </span>
+                  <span className="tnum text-muted">{formatMoney(item.lineTotal, cur)}</span>
+                </motion.button>
+              </li>
+            );
+          })}
+        </ul>
         <div className="mt-2 flex gap-2">
-          <Button variant="ghost" onClick={() => setPassIdx(null)}>
+          <Button variant="secondary" onClick={() => setPassIdx(null)}>
+            <X className="h-4 w-4" aria-hidden />
             Exit
           </Button>
           <Button className="flex-1" onClick={() => setPassIdx(last ? null : passIdx + 1)}>
-            {last ? "Done — back to overview" : `Next: ${people[passIdx + 1].name} →`}
+            {last ? "Done — back to overview" : `Next: ${people[passIdx + 1].name}`}
+            {!last && <ArrowRight className="h-4 w-4" aria-hidden />}
           </Button>
         </div>
       </div>
@@ -96,13 +113,18 @@ export function AssignStep({ bill, update }: { bill: Bill; update: Update }) {
 
   // ---------- Overview ----------
   return (
-    <div className="flex flex-col gap-3 pb-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-2xl font-bold">Who had what?</h2>
-        <Button variant="soft" className="!min-h-10 px-3 text-sm" onClick={() => setPassIdx(0)}>
-          📱 Pass the phone
-        </Button>
-      </div>
+    <div className="flex flex-col gap-4">
+      <StepHeading
+        title="Who had what?"
+        subtitle="Tap people on each item."
+        action={
+          <Button variant="secondary" className="!min-h-11 shrink-0 px-3 text-sm" onClick={() => setPassIdx(0)}>
+            <Smartphone className="h-4 w-4" aria-hidden />
+            <span className="hidden sm:inline">Pass the phone</span>
+            <span className="sm:hidden">Pass</span>
+          </Button>
+        }
+      />
 
       {bill.items.map((item) => {
         const a = effectiveAssignment(bill, item);
@@ -113,81 +135,128 @@ export function AssignStep({ bill, update }: { bill: Bill; update: Update }) {
         const open = customOpen[item.id] ?? isCustom;
 
         return (
-          <Card key={item.id} className={`flex flex-col gap-3 ${unassigned ? "ring-2 ring-amber-500/60" : ""}`}>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-semibold">{item.name || "Item"}</span>
-              <span className="tabular-nums font-semibold">{formatMoney(item.lineTotal, cur)}</span>
+          <Card
+            key={item.id}
+            className={`flex flex-col gap-3 transition-shadow ${unassigned ? "ring-2 ring-amber-400/50" : ""}`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <span className="min-w-0 font-semibold">
+                {item.name || "Item"}
+                {everyone && <EveryoneBadge />}
+              </span>
+              <span className="tnum shrink-0 font-semibold">{formatMoney(item.lineTotal, cur)}</span>
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <button
+              <motion.button
+                whileTap={{ scale: 0.94 }}
                 onClick={() => toggleEveryone(item)}
-                className={`min-h-11 rounded-full px-4 text-sm font-semibold ${
-                  everyone ? "bg-emerald-500 text-zinc-950" : "bg-zinc-800 text-zinc-300"
+                aria-pressed={everyone}
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-semibold transition-colors ${
+                  everyone ? "bg-accent text-accent-fg hover:bg-accent-hi" : "bg-raised text-muted hover:bg-raised-hover hover:text-fg"
                 }`}
               >
+                <Users className="h-4 w-4" aria-hidden />
                 Everyone
-              </button>
+              </motion.button>
               {people.map((p) => {
                 const on = !!shares[p.id];
+                const c = personColor(people, p.id);
                 return (
-                  <button
+                  <motion.button
                     key={p.id}
+                    whileTap={{ scale: 0.94 }}
                     onClick={() => togglePerson(item, p.id)}
                     aria-pressed={on}
-                    className={`flex min-h-11 items-center gap-2 rounded-full py-1 pr-4 pl-1 text-sm font-medium transition-colors ${
-                      on ? "bg-zinc-100 text-zinc-900" : "bg-zinc-800 text-zinc-400"
+                    className={`flex min-h-11 items-center gap-2 rounded-full py-1 pr-4 pl-1 text-sm font-semibold transition-colors duration-200 ${
+                      on ? `${c.solid} shadow-sm` : "bg-raised text-muted hover:bg-raised-hover hover:text-fg"
                     }`}
                   >
-                    <span className={on ? "" : "opacity-40"}>
-                      <Avatar name={p.name} color={personColor(people, p.id)} size="sm" />
+                    <span
+                      className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-colors ${
+                        on ? "bg-black/15" : c.solid
+                      }`}
+                      aria-hidden
+                    >
+                      {on ? <Check className="h-4 w-4" /> : p.name.trim().charAt(0).toUpperCase() || "?"}
                     </span>
                     {p.name}
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
 
-            {!unassigned && (
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-zinc-400">
-                  {everyone
-                    ? `Split equally · ${formatMoney(perItem(item.id, people[0]?.id ?? ""), cur)} each`
-                    : isCustom
-                      ? "Custom split"
-                      : `Split equally between ${Object.keys(shares).length}`}
+            {unassigned ? (
+              <p className="flex items-center gap-1.5 text-sm text-warn-text">
+                <CircleAlert className="h-4 w-4" aria-hidden />
+                Pick who had this
+              </p>
+            ) : (
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="text-muted">
+                  {everyone ? (
+                    <>
+                      Split equally · <span className="tnum">{formatMoney(perItem(item.id, people[0]?.id ?? ""), cur)}</span> each
+                    </>
+                  ) : isCustom ? (
+                    "Custom split"
+                  ) : (
+                    `Split equally between ${Object.keys(shares).length}`
+                  )}
                 </span>
                 <button
                   onClick={() => setCustomOpen((o) => ({ ...o, [item.id]: !open }))}
-                  className="min-h-10 rounded-xl px-2 font-medium text-emerald-400 active:bg-zinc-800"
+                  aria-expanded={open}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-btn px-2 font-medium text-accent-text hover:bg-accent-soft"
                 >
+                  <SlidersHorizontal className="h-4 w-4" aria-hidden />
                   {open ? "Hide custom split" : "Custom split"}
+                  <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
                 </button>
               </div>
             )}
 
-            {open && !unassigned && (
-              <div className="flex flex-col gap-2 border-t border-zinc-800 pt-3">
-                <p className="text-xs text-zinc-500">Portions per person</p>
-                {people.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <Avatar name={p.name} color={personColor(people, p.id)} size="sm" />
-                      <span className="truncate">{p.name}</span>
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <span className="w-20 text-right text-sm tabular-nums text-zinc-400">
-                        {shares[p.id] ? formatMoney(perItem(item.id, p.id), cur) : "—"}
-                      </span>
-                      <Stepper value={shares[p.id] ?? 0} onChange={(n) => setShare(item, p.id, n)} />
-                    </span>
+            <AnimatePresence initial={false}>
+              {open && !unassigned && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="overflow-hidden"
+                >
+                  <div className="flex flex-col gap-2 border-t border-line pt-3">
+                    <p className="text-xs font-semibold tracking-wide text-subtle uppercase">Portions per person</p>
+                    {people.map((p) => (
+                      <div key={p.id} className="flex items-center justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <Avatar name={p.name} color={personColor(people, p.id)} size="sm" />
+                          <span className="truncate">{p.name}</span>
+                        </span>
+                        <span className="flex items-center gap-2">
+                          <span className="tnum w-20 text-right text-sm text-muted">
+                            {shares[p.id] ? formatMoney(perItem(item.id, p.id), cur) : "—"}
+                          </span>
+                          <Stepper value={shares[p.id] ?? 0} onChange={(n) => setShare(item, p.id, n)} label={`${p.name}'s portions`} />
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </Card>
         );
       })}
     </div>
+  );
+}
+
+function EveryoneBadge() {
+  return (
+    <span className="ml-2 inline-flex translate-y-[-1px] items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 align-middle text-[11px] font-semibold text-accent-text">
+      <Users className="h-3 w-3" aria-hidden />
+      Everyone
+    </span>
   );
 }
