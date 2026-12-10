@@ -1,0 +1,28 @@
+// Names shown as quick-pick chips on the People screen.
+// Edit this list to change them (kept in alphabetical order).
+export const PRESET_NAMES: string[] = [
+  "Abiram",
+  "Adi Pranav",
+  "Akshay Vishnu",
+  "Aryan Agarwal",
+  "Avi Verma",
+  "Dhruv Bhatia",
+  "Dhruv S Nair",
+  "Guneev",
+  "Hisham",
+  "Jayant",
+  "Jeet",
+  "Jeffrey",
+  "Krishnesh",
+  "Laksh",
+  "Madhu",
+  "Manav P",
+  "Naman Kumar",
+  "Noel",
+  "Pranavkrishna",
+  "Sanjay Rao",
+  "Shishir",
+  "Steve",
+  "Taran Kachru",
+  "Tarun Nagarajan",
+];
