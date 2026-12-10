@@ -17,11 +17,7 @@ export function ScanStep({ bill, update }: { bill: Bill; update: (fn: (b: Bill) 
     setPreview(URL.createObjectURL(file));
     try {
       const { receipt, source } = await scanReceipt(file, setStatus, bill.currency);
-      if (receipt.items.length === 0 && source === "tesseract") {
-        setStatus(null);
-        setError("Couldn't read any items. Try a clearer, flatter photo — or enter items manually.");
-        return;
-      }
+      // Always go to Review (even with 0 items) so the user can fix things there.
       update((b) => loadReceipt(b, receipt, source));
     } catch (e) {
       console.error(e);
@@ -67,7 +63,12 @@ export function ScanStep({ bill, update }: { bill: Bill; update: (fn: (b: Bill) 
       <Button
         variant="ghost"
         onClick={() =>
-          update((b) => ({ ...b, items: b.source ? [] : b.items, charges: b.source ? [] : b.charges, receiptTotal: b.source ? null : b.receiptTotal, receiptSubtotal: null, source: "manual", step: 1 }))
+          update((b) =>
+            b.source === "gemini" || b.source === "tesseract"
+              ? // discard the previously scanned receipt, start a fresh manual one
+                { ...b, items: [], charges: [], assignments: {}, receiptTotal: null, receiptSubtotal: null, source: "manual", step: 1 }
+              : { ...b, source: "manual", step: 1 },
+          )
         }
       >
         Enter items manually
