@@ -1,0 +1,119 @@
+// Server route: sends a receipt photo to Gemini and returns structured JSON.
+// The API key stays on the server (GEMINI_API_KEY) and is never sent to the client.
+import { normalizeReceipt, type RawReceipt } from "@/lib/receipt";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const MAX_BASE64 = 6_000_000; // ~4.4 MB image, under Vercel's 4.5 MB body cap
+
+const PROMPT = `You are a precise receipt parser. Read this restaurant receipt photo and return JSON.
+Rules:
+- items: every ordered line item. name (clean, human readable), quantity (integer, default 1),
+  unitPrice (price for one unit), lineTotal (total for the line as printed).
+- sharedByAll: true for table items normally shared by everyone: water, bread, naan, rice,
+  pita, papadum, cover charge, mezze platters, etc. Otherwise false.
+- charges: tax/VAT, service charge, other fees, and discounts. type is one of
+  "tax", "service", "fee", "discount". Give amount as a positive number for all types.
+- subtotal and total exactly as printed (null if missing).
+- currency: ISO 4217 code (e.g. "USD", "AED", "GBP", "EUR", "INR"). Infer from symbols,
+  language or location if not explicit.
+- All amounts are plain numbers in major units (e.g. 12.50). Do not invent items.
+- Do NOT include subtotal/total/payment/change/cash/card lines as items or charges.`;
+
+const SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    items: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          name: { type: "STRING" },
+          quantity: { type: "NUMBER" },
+          unitPrice: { type: "NUMBER" },
+          lineTotal: { type: "NUMBER" },
+          sharedByAll: { type: "BOOLEAN" },
+        },
+        required: ["name", "quantity", "unitPrice", "lineTotal", "sharedByAll"],
+      },
+    },
+    charges: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          label: { type: "STRING" },
+          amount: { type: "NUMBER" },
+          type: { type: "STRING", enum: ["tax", "service", "fee", "discount"] },
+        },
+        required: ["label", "amount", "type"],
+      },
+    },
+    subtotal: { type: "NUMBER", nullable: true },
+    total: { type: "NUMBER", nullable: true },
+    currency: { type: "STRING" },
+  },
+  required: ["items", "charges", "currency"],
+};
+
+const fail = (error: string, status: number) => Response.json({ error }, { status });
+
+export async function POST(request: Request) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return fail("no_key", 503);
+
+  let body: { image?: string; mimeType?: string };
+  try {
+    body = await request.json();
+  } catch {
+    return fail("bad_request", 400);
+  }
+  const image = body.image?.replace(/^data:[^,]+,/, "");
+  const mimeType = body.mimeType || "image/jpeg";
+  if (!image || !/^image\//.test(mimeType)) return fail("bad_request", 400);
+  if (image.length > MAX_BASE64) return fail("too_large", 413);
+
+  const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        contents: [
+          { role: "user", parts: [{ text: PROMPT }, { inlineData: { mimeType, data: image } }] },
+        ],
+        generationConfig: {
+          temperature: 0,
+          responseMimeType: "application/json",
+          responseSchema: SCHEMA,
+        },
+      }),
+      signal: AbortSignal.timeout(50_000),
+    });
+  } catch {
+    return fail("unreachable", 502);
+  }
+
+  if (res.status === 429) return fail("rate_limited", 429);
+  if (res.status === 503) return fail("rate_limited", 429); // model overloaded: same UX
+  if (!res.ok) {
+    console.error("Gemini error", res.status, (await res.text()).slice(0, 500));
+    return fail("upstream_error", 502);
+  }
+
+  try {
+    const data = await res.json();
+    const text: string =
+      data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+    const raw = JSON.parse(text) as RawReceipt;
+    const parsed = normalizeReceipt(raw);
+    if (parsed.items.length === 0) return fail("no_items", 422);
+    return Response.json(parsed);
+  } catch {
+    return fail("bad_response", 502);
+  }
+}
