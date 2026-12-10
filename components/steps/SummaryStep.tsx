@@ -78,12 +78,12 @@ export function SummaryStep({ bill, onReset, onBack }: { bill: Bill; onReset: ()
                 <Avatar name={p.name} color={c} size="lg" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-display text-lg font-semibold">{p.name}</span>
-                  <span className="block text-sm whitespace-nowrap text-muted">
+                  <span className="block truncate text-sm text-muted">
                     {p.items.length} item{p.items.length === 1 ? "" : "s"}
-                    {p.chargesTotal !== 0 && " + extras"}
+                    {p.chargesTotal !== 0 && <span className="hidden sm:inline"> + extras</span>}
                   </span>
                 </span>
-                <Money value={p.total} currency={bill.currency} className="font-display text-[28px] leading-none font-bold" />
+                <Money value={p.total} currency={bill.currency} className="shrink-0 font-display text-2xl leading-none font-bold sm:text-[28px]" />
                 <ChevronDown className={`h-5 w-5 shrink-0 text-subtle transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden />
               </button>
               <AnimatePresence initial={false}>

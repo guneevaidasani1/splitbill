@@ -240,11 +240,13 @@ const themeSnapshot = () => (document.documentElement.classList.contains("dark")
 export function ThemeToggle() {
   const theme = useSyncExternalStore(subscribeTheme, themeSnapshot, () => "dark" as const);
   const next = theme === "dark" ? "light" : "dark";
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surfaces[theme].bg);
+  }, [theme]);
   return (
     <button
       onClick={() => {
         document.documentElement.classList.toggle("dark", next === "dark");
-        document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surfaces[next].bg);
         try {
           localStorage.setItem(THEME_KEY, next);
         } catch {

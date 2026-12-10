@@ -1,7 +1,7 @@
 "use client";
 import { motion } from "framer-motion";
 import { ArrowRight, Camera, CircleAlert, HandCoins, ImagePlus, PencilLine, ScanLine, Upload, Users } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { scanReceipt } from "@/lib/scan";
 import { loadReceipt, type Bill } from "@/lib/store";
 import { Button } from "../ui";
@@ -21,6 +21,17 @@ export function ScanStep({
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+
+  // A drop that misses the zone shouldn't navigate away to the image
+  useEffect(() => {
+    const stop = (e: DragEvent) => e.preventDefault();
+    window.addEventListener("dragover", stop);
+    window.addEventListener("drop", stop);
+    return () => {
+      window.removeEventListener("dragover", stop);
+      window.removeEventListener("drop", stop);
+    };
+  }, []);
 
   async function onFile(file: File | undefined) {
     if (!file) return;

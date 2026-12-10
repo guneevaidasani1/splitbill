@@ -100,7 +100,7 @@ export function ReviewStep({ bill, update }: { bill: Bill; update: Update }) {
                             setItem(item.id, { quantity: q, lineTotal: item.unitPrice * q });
                           }}
                           onFocus={(e) => e.target.select()}
-                          className={`${inline} w-14 bg-raised text-center sm:bg-transparent`}
+                          className={`${inline.replace("bg-transparent ", "")} w-14 bg-raised text-center sm:bg-transparent`}
                         />
                       </label>
                       {item.quantity > 1 ? (
